@@ -4214,6 +4214,10 @@ voice-stream-audio-controls-stream-volume = Yayın ses düzeyi
 voice-stream-tile-stream-audio = Ses akışı
 # Context: stream_tile
 voice-stream-tile-stream-muted = Akışın sesi kapatıldı
+# Context: stream_tile
+voice-stream-tile-reset-zoom = Yakınlaştırmayı sıfırla
+# Context: stream_zoom_badge
+voice-stream-zoom-badge = { $scale }× · Sıfırla
 # Context: voice_audio_controls
 voice-voice-audio-controls-microphone = Mikrofon
 # Context: voice_audio_controls

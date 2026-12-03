@@ -23,6 +23,9 @@ pub struct WatchedStream {
 	pub streamer: Option<Id>,
 	pub texture: Option<egui::load::SizedTexture>,
 	pub status: &'static str,
+	/// Part of the picture shown, in UV space; `None` shows all of it. It lives with the slot,
+	/// so stopping or switching the watched stream starts the next one unzoomed.
+	pub zoom: Option<egui::Rect>,
 }
 
 pub(super) enum WatchRequest {
@@ -116,7 +119,7 @@ impl MessagingUi {
 				match focus {
 					StageFocus::LocalScreen => self.screen_tile(ui, rect, false),
 					StageFocus::Stream(user) => {
-						self.stream_tile(ui, state, rect, channel, user, None)
+						self.stream_tile(ui, state, rect, channel, user, None, true)
 					}
 					StageFocus::Participant(_) => unreachable!("validated screen share"),
 				}
@@ -1523,7 +1526,15 @@ impl MessagingUi {
 					.unwrap_or("Your screen · local preview")
 			}
 			Tile::Stream(streamer) if has_video => {
-				self.stream_tile(ui, state, rect, channel, *streamer, Some(&response));
+				self.stream_tile(
+					ui,
+					state,
+					rect,
+					channel,
+					*streamer,
+					Some(&response),
+					focused,
+				);
 				if !focused
 					&& Self::watch_limit_reached(state, channel)
 					&& rect.width() >= 56.0
@@ -1555,10 +1566,12 @@ impl MessagingUi {
 					.show(|ui| {
 						self.stream_audio_controls(ui);
 						ui.separator();
-						if stream_magnification(ui.ctx(), channel, *streamer) >= 1.01
-							&& ui.button("Reset zoom").clicked()
+						if self.stream_magnification(*streamer) >= 1.01
+							&& ui
+								.button(crate::i18n::translate("voice-stream-tile-reset-zoom"))
+								.clicked()
 						{
-							reset_stream_zoom(ui.ctx(), channel, *streamer);
+							self.set_stream_zoom(*streamer, FULL_UV);
 							ui.close();
 						}
 						if ui.button("Stop watching").clicked() {
@@ -1566,7 +1579,11 @@ impl MessagingUi {
 							ui.close();
 						}
 					});
-				"Screen share you are watching · Scroll to zoom, drag to pan"
+				if focused {
+					"Screen share you are watching · Scroll to zoom, drag to pan"
+				} else {
+					"Screen share you are watching"
+				}
 			}
 			Tile::Stream(streamer) => {
 				let watch = self.stream_invite_tile(ui, state, rect, channel, *streamer, compact);
@@ -1685,6 +1702,7 @@ impl MessagingUi {
 	}
 
 	/// The screen share this device chose to watch: the latest decoded picture or a status.
+	#[allow(clippy::too_many_arguments)] // Placement of one share and whether it takes zoom input.
 	fn stream_tile(
 		&mut self,
 		ui: &mut egui::Ui,
@@ -1693,6 +1711,7 @@ impl MessagingUi {
 		channel: Id,
 		streamer: Id,
 		tile: Option<&egui::Response>,
+		zoomable: bool,
 	) {
 		let overlay = tile.is_none();
 		let name = participant_user(state, channel, streamer)
@@ -1701,17 +1720,31 @@ impl MessagingUi {
 			.voice_streams
 			.iter()
 			.find(|stream| stream.streamer == Some(streamer));
-		let content = match stream.and_then(|stream| stream.texture.as_ref()) {
+		let texture = stream.and_then(|stream| stream.texture);
+		let status = stream
+			.map(|stream| stream.status)
+			.filter(|status| !status.is_empty());
+		let zoom = stream.and_then(|stream| stream.zoom).unwrap_or(FULL_UV);
+		let content = match texture {
 			Some(texture) => {
 				let content = fit_rect(rect, texture.size);
+				let id = egui::Id::unique(("stream-zoom", channel, streamer));
 				let owner = tile.cloned().unwrap_or_else(|| {
-					ui.interact(
-						content,
-						stream_zoom_id(channel, streamer).with("fullscreen"),
-						egui::Sense::click(),
-					)
+					ui.interact(content, id.with("fullscreen"), egui::Sense::click())
 				});
-				let uv = stream_zoom(ui, content, &owner, channel, streamer, overlay);
+				let uv = if zoomable {
+					stream_zoom(ui, content, &owner, zoom, id.with("pan"), overlay)
+				} else {
+					zoom
+				};
+				if uv != zoom {
+					self.set_stream_zoom(streamer, uv);
+				}
+				let uv = if content.height() < MIN_ZOOM_HEIGHT {
+					FULL_UV
+				} else {
+					uv
+				};
 				ui.put(
 					content,
 					egui::Image::from_texture((texture.id, content.size()))
@@ -1723,10 +1756,7 @@ impl MessagingUi {
 			None => {
 				ui.painter().rect_filled(rect, 8, TILE_FILL);
 				if rect.height() >= 132.0 {
-					let status = stream
-						.map(|stream| stream.status)
-						.filter(|status| !status.is_empty())
-						.unwrap_or("Connecting to the stream…");
+					let status = status.unwrap_or("Connecting to the stream…");
 					let spinner = egui::Rect::from_center_size(
 						rect.center() - egui::vec2(0.0, 18.0),
 						egui::Vec2::splat(24.0),
@@ -1753,12 +1783,32 @@ impl MessagingUi {
 				self.badge_opacity(),
 			);
 		}
-		if stream.is_some_and(|stream| stream.texture.is_some()) {
-			stream_zoom_badge(ui, content, channel, streamer);
+		let id = egui::Id::unique(("stream-zoom", channel, streamer));
+		if texture.is_some() && stream_zoom_badge(ui, content, id, 1.0 / zoom.width()) {
+			self.set_stream_zoom(streamer, FULL_UV);
 		}
 		// Fullscreen has no call bar, so it keeps its own small audio and stop actions.
 		if overlay {
 			self.stream_overlay_controls(ui, content, streamer);
+		}
+	}
+
+	/// How far the watched stream from `streamer` is zoomed in; 1 shows the whole picture.
+	fn stream_magnification(&self, streamer: Id) -> f32 {
+		self.voice_streams
+			.iter()
+			.find(|stream| stream.streamer == Some(streamer))
+			.and_then(|stream| stream.zoom)
+			.map_or(1.0, |uv| 1.0 / uv.width())
+	}
+
+	fn set_stream_zoom(&mut self, streamer: Id, uv: egui::Rect) {
+		if let Some(stream) = self
+			.voice_streams
+			.iter_mut()
+			.find(|stream| stream.streamer == Some(streamer))
+		{
+			stream.zoom = (uv != FULL_UV).then_some(uv);
 		}
 	}
 
@@ -4812,29 +4862,21 @@ fn fit_rect(rect: egui::Rect, image: egui::Vec2) -> egui::Rect {
 }
 
 const MAX_STREAM_ZOOM: f32 = 8.0;
+/// Below this height a stream tile neither zooms nor shows its zoom badge.
+const MIN_ZOOM_HEIGHT: f32 = 132.0;
+/// Zoom per point of wheel scroll. One notch (120 points at the default scroll speed) is
+/// about 1.2×, so a notch nudges the picture and 8× takes about a dozen notches.
+const STREAM_ZOOM_PER_POINT: f32 = 0.0015;
+const FULL_UV: egui::Rect = egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0));
 
-fn stream_zoom_id(channel: Id, streamer: Id) -> egui::Id {
-	egui::Id::unique(("stream-zoom", channel, streamer))
-}
-
-fn stream_magnification(ctx: &egui::Context, channel: Id, streamer: Id) -> f32 {
-	ctx.data(|data| data.get_temp::<egui::Rect>(stream_zoom_id(channel, streamer)))
-		.map_or(1.0, |uv| 1.0 / uv.width())
-}
-
-fn reset_stream_zoom(ctx: &egui::Context, channel: Id, streamer: Id) {
-	let full = egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0));
-	ctx.data_mut(|data| data.insert_temp(stream_zoom_id(channel, streamer), full));
-	ctx.request_repaint();
-}
-
-fn stream_zoom_badge(ui: &mut egui::Ui, content: egui::Rect, channel: Id, streamer: Id) {
-	let scale = stream_magnification(ui.ctx(), channel, streamer);
-	if scale < 1.01 || content.height() < 132.0 {
-		return;
+/// The zoom level and a Reset action over a zoomed stream. Returns whether Reset was clicked.
+fn stream_zoom_badge(ui: &mut egui::Ui, content: egui::Rect, id: egui::Id, scale: f32) -> bool {
+	if scale < 1.01 || content.height() < MIN_ZOOM_HEIGHT {
+		return false;
 	}
+	let scale = format!("{scale:.1}");
 	let galley = ui.painter().layout_no_wrap(
-		format!("{scale:.1}× · Reset"),
+		crate::i18n::translate_args("voice-stream-zoom-badge", &[("scale", &scale)]),
 		egui::FontId::new(13.0, design::medium_family(ui.ctx())),
 		STAGE_TEXT,
 	);
@@ -4843,11 +4885,7 @@ fn stream_zoom_badge(ui: &mut egui::Ui, content: egui::Rect, channel: Id, stream
 		egui::vec2(galley.size().x + 16.0, 24.0),
 	);
 	let response = ui
-		.interact(
-			badge,
-			stream_zoom_id(channel, streamer).with("reset"),
-			egui::Sense::click(),
-		)
+		.interact(badge, id.with("reset"), egui::Sense::click())
 		.on_hover_cursor(egui::CursorIcon::PointingHand);
 	ui.painter().rect_filled(
 		badge,
@@ -4856,39 +4894,43 @@ fn stream_zoom_badge(ui: &mut egui::Ui, content: egui::Rect, channel: Id, stream
 	);
 	ui.painter()
 		.galley(badge.center() - galley.size() * 0.5, galley, STAGE_TEXT);
-	response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Reset zoom"));
+	response.widget_info(|| {
+		egui::WidgetInfo::labeled(
+			egui::Role::Button,
+			true,
+			crate::i18n::translate("voice-stream-tile-reset-zoom"),
+		)
+	});
 	if response.clicked() {
-		reset_stream_zoom(ui.ctx(), channel, streamer);
+		ui.ctx().request_repaint();
 	}
+	response.clicked()
 }
 
+/// Applies this frame's wheel, pinch and drag to `uv`, the visible part of the picture.
+/// The wheel over the picture zooms around the pointer and is not passed on to scroll areas.
 fn stream_zoom(
 	ui: &egui::Ui,
 	content: egui::Rect,
 	owner: &egui::Response,
-	channel: Id,
-	streamer: Id,
+	previous: egui::Rect,
+	pan_id: egui::Id,
 	reset_on_double_click: bool,
 ) -> egui::Rect {
-	let full = egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0));
-	if content.height() < 132.0 {
-		return full;
+	if content.height() < MIN_ZOOM_HEIGHT {
+		return previous;
 	}
-	let id = stream_zoom_id(channel, streamer);
-	let previous = ui
-		.data(|data| data.get_temp::<egui::Rect>(id))
-		.unwrap_or(full);
 	let mut uv = previous;
 	if ui.rect_contains_pointer(content) {
 		ui.input_mut(|input| {
-			let factor = (input.smooth_scroll_delta.y * 0.005).exp() * input.zoom_delta();
+			let factor =
+				(input.smooth_scroll_delta.y * STREAM_ZOOM_PER_POINT).exp() * input.zoom_delta();
 			input.smooth_scroll_delta = egui::Vec2::ZERO;
 			if let Some(pointer) = input.pointer.hover_pos() {
 				uv = zoom_uv(uv, (pointer - content.min) / content.size(), factor);
 			}
 		});
 	}
-	let pan_id = id.with("pan");
 	let (press, from_picture, dragging) = ui.input(|input| {
 		(
 			input
@@ -4923,7 +4965,7 @@ fn stream_zoom(
 		uv = clamp_uv(uv.translate(-delta / content.size() * uv.size()));
 	}
 	if reset_on_double_click && owner.double_clicked() {
-		uv = full;
+		uv = FULL_UV;
 	}
 	if uv.width() < 1.0 && (panning || ui.rect_contains_pointer(content)) {
 		ui.set_cursor_icon(if panning {
@@ -4933,7 +4975,6 @@ fn stream_zoom(
 		});
 	}
 	if uv != previous {
-		ui.data_mut(|data| data.insert_temp(id, uv));
 		ui.request_repaint();
 	}
 	uv
@@ -4974,7 +5015,7 @@ mod stream_zoom_tests {
 		};
 		let run = |frames: Vec<(egui::Rect, Vec<egui::Event>)>| {
 			let ctx = egui::Context::default();
-			ctx.data_mut(|data| data.insert_temp(stream_zoom_id(Id(1), Id(2)), zoomed));
+			let mut uv = zoomed;
 			let mut seen = Vec::new();
 			for (content, events) in frames {
 				let output = ctx.run_ui(
@@ -4989,7 +5030,8 @@ mod stream_zoom_tests {
 					|ui| {
 						let owner =
 							ui.interact(content, egui::Id::unique("stream"), egui::Sense::click());
-						seen.push(stream_zoom(ui, content, &owner, Id(1), Id(2), false).min.x);
+						uv = stream_zoom(ui, content, &owner, uv, egui::Id::unique("pan"), false);
+						seen.push(uv.min.x);
 						ui.interact(control, egui::Id::unique("control"), egui::Sense::click());
 					},
 				);
@@ -7102,6 +7144,7 @@ mod tests {
 				streamer: Some(streamer),
 				texture: Some(egui::load::SizedTexture::from_handle(texture)),
 				status: "",
+				zoom: None,
 			};
 		}
 		let entries = stage_participants(&state, channel);

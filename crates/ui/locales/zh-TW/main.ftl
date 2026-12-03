@@ -4250,6 +4250,10 @@ voice-stream-audio-controls-stream-volume = 串流音量
 voice-stream-tile-stream-audio = 串流音訊
 # Context: stream_tile
 voice-stream-tile-stream-muted = 串流已靜音
+# Context: stream_tile
+voice-stream-tile-reset-zoom = 重設縮放
+# Context: stream_zoom_badge
+voice-stream-zoom-badge = { $scale }× · 重設
 # Context: voice_audio_controls
 voice-voice-audio-controls-microphone = 麥克風
 # Context: voice_audio_controls

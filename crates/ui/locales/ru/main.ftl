@@ -4309,6 +4309,10 @@ voice-stream-audio-controls-stream-volume = Громкость трансляц�
 voice-stream-tile-stream-audio = Звук трансляции
 # Context: stream_tile
 voice-stream-tile-stream-muted = Звук трансляции отключён
+# Context: stream_tile
+voice-stream-tile-reset-zoom = Сбросить масштаб
+# Context: stream_zoom_badge
+voice-stream-zoom-badge = { $scale }× · Сбросить
 # Context: voice_audio_controls
 voice-voice-audio-controls-microphone = Микрофон
 # Context: voice_audio_controls

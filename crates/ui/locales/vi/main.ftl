@@ -4338,6 +4338,10 @@ voice-stream-audio-controls-stream-volume = Âm lượng phát trực tuyến
 voice-stream-tile-stream-audio = Truyền phát âm thanh
 # Context: stream_tile
 voice-stream-tile-stream-muted = Luồng bị tắt tiếng
+# Context: stream_tile
+voice-stream-tile-reset-zoom = Đặt lại thu phóng
+# Context: stream_zoom_badge
+voice-stream-zoom-badge = { $scale }× · Đặt lại
 # Context: voice_audio_controls
 voice-voice-audio-controls-microphone = Micrô
 # Context: voice_audio_controls

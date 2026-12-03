@@ -4251,6 +4251,10 @@ voice-stream-audio-controls-stream-volume = Hlasitost streamu
 voice-stream-tile-stream-audio = Streamujte zvuk
 # Context: stream_tile
 voice-stream-tile-stream-muted = Stream ztlumen
+# Context: stream_tile
+voice-stream-tile-reset-zoom = Obnovit přiblížení
+# Context: stream_zoom_badge
+voice-stream-zoom-badge = { $scale }× · Obnovit
 # Context: voice_audio_controls
 voice-voice-audio-controls-microphone = Mikrofon
 # Context: voice_audio_controls

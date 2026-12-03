@@ -4218,6 +4218,10 @@ voice-stream-audio-controls-stream-volume = Volume du flux
 voice-stream-tile-stream-audio = Flux audio
 # Context: stream_tile
 voice-stream-tile-stream-muted = Flux coupé
+# Context: stream_tile
+voice-stream-tile-reset-zoom = Réinitialiser le zoom
+# Context: stream_zoom_badge
+voice-stream-zoom-badge = { $scale }× · Réinitialiser
 # Context: voice_audio_controls
 voice-voice-audio-controls-microphone = Microphone
 # Context: voice_audio_controls

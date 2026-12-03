@@ -4277,6 +4277,10 @@ voice-stream-audio-controls-stream-volume = 방송 음량
 voice-stream-tile-stream-audio = 방송 오디오
 # Context: stream_tile
 voice-stream-tile-stream-muted = 방송 음소거됨
+# Context: stream_tile
+voice-stream-tile-reset-zoom = 확대 초기화
+# Context: stream_zoom_badge
+voice-stream-zoom-badge = { $scale }× · 초기화
 # Context: voice_audio_controls
 voice-voice-audio-controls-microphone = 마이크
 # Context: voice_audio_controls

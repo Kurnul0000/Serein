@@ -4218,6 +4218,10 @@ voice-stream-audio-controls-stream-volume = Volume dello streaming
 voice-stream-tile-stream-audio = Trasmetti audio in streaming
 # Context: stream_tile
 voice-stream-tile-stream-muted = Streaming disattivato
+# Context: stream_tile
+voice-stream-tile-reset-zoom = Reimposta zoom
+# Context: stream_zoom_badge
+voice-stream-zoom-badge = { $scale }× · Reimposta
 # Context: voice_audio_controls
 voice-voice-audio-controls-microphone = Microfono
 # Context: voice_audio_controls

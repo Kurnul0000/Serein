@@ -4212,6 +4212,10 @@ voice-stream-audio-controls-stream-volume = ストリームボリューム
 voice-stream-tile-stream-audio = ストリームオーディオ
 # Context: stream_tile
 voice-stream-tile-stream-muted = ストリームミュート
+# Context: stream_tile
+voice-stream-tile-reset-zoom = ズームをリセット
+# Context: stream_zoom_badge
+voice-stream-zoom-badge = { $scale }× · リセット
 # Context: voice_audio_controls
 voice-voice-audio-controls-microphone = マイクロフォン
 # Context: voice_audio_controls

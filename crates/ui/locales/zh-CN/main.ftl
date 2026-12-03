@@ -4250,6 +4250,10 @@ voice-stream-audio-controls-stream-volume = 流媒体音量
 voice-stream-tile-stream-audio = 流媒体音频
 # Context: stream_tile
 voice-stream-tile-stream-muted = 流媒体已静音
+# Context: stream_tile
+voice-stream-tile-reset-zoom = 重置缩放
+# Context: stream_zoom_badge
+voice-stream-zoom-badge = { $scale }× · 重置
 # Context: voice_audio_controls
 voice-voice-audio-controls-microphone = 麦克风
 # Context: voice_audio_controls
